@@ -7,6 +7,19 @@ own copy of the game.
 - **[What the Dreamcast Edition is](docs/DREAMCAST_EDITION.md)**: features, what is not in it, how far it has been tested, credits.
 - **[How to build the disc](builder/README.md)**: one script, from your GOG copy of the game.
 
+## What you need
+
+**Only one thing: the GOG release of Resident Evil** (the 1997 PC version). That alone builds
+the full game with every Dreamcast feature.
+
+You do **not** need the Director's Cut, a Sega Saturn disc or the HD pack. Each one is an
+optional extra that adds something if you happen to have it:
+
+| Optional | Adds |
+|---|---|
+| Your own PlayStation *Director's Cut Dual Shock Ver.* disc | Director's Cut content and cleaner pictures in some movies |
+| The Resident Evil Seamless HD Project pack (free download) | SHARP PICTURES |
+
 ## Screenshots
 
 Taken from the Dreamcast build running in the Flycast emulator, with ATMOSPHERE on ULTRA and
