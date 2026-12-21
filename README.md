@@ -7,6 +7,32 @@ own copy of the game.
 - **[What the Dreamcast Edition is](docs/DREAMCAST_EDITION.md)**: features, what is not in it, how far it has been tested, credits.
 - **[How to build the disc](builder/README.md)**: one script, from your GOG copy of the game.
 
+## What makes this one special
+
+The whole 1996 game on a real Sega Dreamcast, from a CD-R, with saves on your memory card, and
+with things no other version of the game has.
+
+- **Sega Saturn exclusives, playable.** The Ticks in the underground, the second Tyrant in the
+  lab, and the whole **Battle Game**: 15 rooms, a set loadout, Zombie Wesker and a golden Tyrant.
+  All of it comes from the GOG copy alone; no Saturn disc is needed.
+- **THE LOST BROTHERS.** A new optional scenario found only here: two brothers in the mansion,
+  with their own voices and their own story.
+- **ATMOSPHERE.** Lamps glow and flicker, a gunshot lights the room, mist hangs in the right
+  places. On ULTRA every room has its own echo from the Dreamcast's sound chip, the old house
+  creaks around you, and a lightning storm rolls past the windows.
+- **SHARP PICTURES.** Every room, character and menu at twice the detail (an optional extra,
+  see below).
+- **VMU HEARTBEAT and VIBRATION.** Your condition as a live trace on the memory card's own
+  screen, and a pack that kicks with every shot and hit.
+- **Director's Cut content** from the PlayStation release, if you build with that disc.
+- **Made for real televisions.** VGA at 480p, or 480i and 240p on TV cables, with a flicker
+  filter and picture position and size controls.
+- **Faster through the mansion.** The next room loads while its door opens, and you can end a
+  door animation early.
+
+Every option can be turned off, down to a plain copy of the original game. The
+[full list](docs/DREAMCAST_EDITION.md) says what each one does, and what is not in it yet.
+
 ## What you need
 
 **Only one thing: the GOG release of Resident Evil** (the 1997 PC version). That alone builds
