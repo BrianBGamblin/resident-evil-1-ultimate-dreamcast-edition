@@ -4,7 +4,7 @@ This repository is a fork of Eduardo Cruells' Resident Evil PC decompilation wit
 Sega Dreamcast added. It holds source code and build scripts only: you make the disc from your
 own copy of the game.
 
-- **[What the Dreamcast Edition is](docs/DREAMCAST_EDITION.md)**: features, what is not in it, how far it has been tested, credits.
+- **[What the Ultimate Dreamcast Edition is](docs/DREAMCAST_EDITION.md)**: features, what is not in it, how far it has been tested, credits.
 - **[How to build the disc](builder/README.md)**: one script, from your GOG copy of the game.
 
 ## What makes this one special
@@ -61,8 +61,8 @@ SHARP PICTURES on.
 
 ## Whose work this is built on
 
-The Dreamcast Edition is a port. The hard part was done by other people, and it would not exist
-without them.
+The Ultimate Dreamcast Edition is a port. The hard part was done by other people, and it would
+not exist without them.
 
 - **Eduardo Cruells** wrote the decompilation: the whole 1997 game rebuilt as readable source
   code, function by function, together with the Director's Cut and Saturn research and the asset
