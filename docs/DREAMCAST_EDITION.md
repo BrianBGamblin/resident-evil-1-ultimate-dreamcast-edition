@@ -1,4 +1,4 @@
-# Resident Evil: Dreamcast Edition
+# Resident Evil 1: Ultimate Dreamcast Edition
 
 The 1996 Resident Evil, running on a real Sega Dreamcast from a burned CD-R, with things no
 other version of the game has. It is an unofficial fan port, free, and built from a copy of the
