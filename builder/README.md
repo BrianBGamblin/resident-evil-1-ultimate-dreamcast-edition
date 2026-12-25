@@ -4,8 +4,8 @@ The script has been run start to finish from a fresh download of this repository
 it made boots and plays. It has only been run on our own PC so far, so if a step fails on yours,
 please open an issue with the last lines it printed.
 
-`Build-Disc.ps1` makes a Resident Evil: Dreamcast Edition disc image from your own copy of the
-game. Nothing of Capcom's, and no one else's artwork, is in this repository: every step works on
+`Build-Disc.ps1` makes a Resident Evil 1: Ultimate Dreamcast Edition disc image from your own
+copy of the game. Nothing of Capcom's, and no one else's artwork, is in this repository: every step works on
 your files, on your PC.
 
 The game code is [Eduardo Cruells' decompilation](https://github.com/ecruells/resident-evil-pc-decomp),
