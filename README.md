@@ -1,4 +1,4 @@
-# Resident Evil: Dreamcast Edition
+# Resident Evil 1: Ultimate Dreamcast Edition
 
 This repository is a fork of Eduardo Cruells' Resident Evil PC decompilation with a port to the
 Sega Dreamcast added. It holds source code and build scripts only: you make the disc from your
