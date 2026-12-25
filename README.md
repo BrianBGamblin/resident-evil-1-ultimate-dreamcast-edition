@@ -77,6 +77,20 @@ not exist without them.
 Please go to their pages, use their work, and thank them. The
 [full credits](docs/DREAMCAST_EDITION.md#credits) name everyone else this disc depends on.
 
+## Also from us: more games for the Dreamcast
+
+If you like this one, have a look at our other Dreamcast ports. They are free, and nothing of the
+games is in the downloads: you make the disc from your own copy.
+
+- **DevilutionX Dreamcast Ultimate**: Diablo and Hellfire, with local co-op for up to three
+  players and experimental play over the Broadband Adapter.
+  **[github.com/BrianBGamblin/devilutionx-dreamcast-ultimate](https://github.com/BrianBGamblin/devilutionx-dreamcast-ultimate)**
+- **Golden Axe: The Revenge of Death Adder - Dreamcast Edition**: Sega's 1992 arcade game running
+  natively on the Dreamcast, for up to four players.
+  **[github.com/BrianBGamblin/golden-axe-revenge-of-death-adder-dreamcast](https://github.com/BrianBGamblin/golden-axe-revenge-of-death-adder-dreamcast)**
+
+---
+
 Everything below is the decompilation project's own page.
 
 ---
