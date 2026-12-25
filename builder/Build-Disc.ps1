@@ -1,4 +1,4 @@
-# Build-Disc.ps1 - make the Resident Evil: Dreamcast Edition disc image from your own copy of the game.
+# Build-Disc.ps1 - make the Resident Evil 1: Ultimate Dreamcast Edition disc image from your own copy of the game.
 #
 #   powershell -ExecutionPolicy Bypass -File builder\Build-Disc.ps1 -Game "C:\GOG Games\Resident Evil"
 #       [-Ps1Disc "D:\rips\SLUS_00747.cue"]     your own PlayStation Director's Cut (Dual Shock ver.) disc image
