@@ -43,7 +43,8 @@ memory card.
 - **Director's Cut** content from the PlayStation release, when you build with that disc.
 - **From the Sega Saturn release:** the Ticks in the underground, the second Tyrant in the lab,
   and the whole **Battle Game** (15 rooms, a set loadout, Zombie Wesker and a golden Tyrant),
-  which opens after any ending.
+  which opens after any ending. For now the Battle Game is only on the disc if you build with the
+  Director's Cut disc.
 
 **And one thing that is only here: THE LOST BROTHERS.** An optional scenario, off by default,
 that puts two brothers in the mansion with their own voices and their own story. Finish the game
@@ -56,6 +57,9 @@ Everything above is in **Dreamcast Options**, on the title screen and on the sta
 
 We would rather you know before you build it.
 
+- **The Battle Game needs the Director's Cut disc for now.** The current script leaves it off a
+  disc built from the GOG copy alone. This page used to say the GOG copy was enough. That was our
+  mistake, and we are working on making it true.
 - **Saturn music** and the **Saturn outfits for Chris and Jill** are wired up but need files
   from a Sega Saturn disc. We do not own one, so that path is untested. The two options stay
   hidden unless your build has the files.
@@ -111,15 +115,18 @@ You supply the game. This project ships no Capcom data and no artwork from anyon
 
 | You have | You get |
 |---|---|
-| The GOG release of Resident Evil (1997 PC version) | The full game with every Dreamcast feature, the Saturn enemies, the Battle Game and the Lost Brothers |
-| ...and your own PlayStation *Director's Cut Dual Shock Ver.* disc (SLUS-00747) | Director's Cut content, and cleaner pictures in eleven of the movies |
+| The GOG release of Resident Evil (1997 PC version) | The full game with every Dreamcast feature, the Saturn enemies and the Lost Brothers |
+| ...and your own PlayStation *Director's Cut Dual Shock Ver.* disc (SLUS-00747) | Director's Cut content, the Battle Game (for now), and cleaner pictures in eleven of the movies |
 | ...and the Resident Evil Seamless HD Project pack (your own download) | SHARP PICTURES |
 | ...and your own Sega Saturn disc | Saturn music and outfits (untested) |
 
 On your PC: DreamSDK, Python, ffmpeg, and either a CD-R burner or an optical drive emulator such
 as GDEMU.
 
-One script does the whole build: **[builder/README.md](../builder/README.md)** has the steps.
+**An easier way is coming:** a zip you download, unzip and double-click, with no DreamSDK or
+Python to install. You will still need your own copy of the game. We are testing it now.
+
+Until then, one script does the whole build: **[builder/README.md](../builder/README.md)** has the steps.
 The game alone takes about ten minutes plus the movies; with the Director's Cut content and
 SHARP PICTURES it took an hour on our PC.
 

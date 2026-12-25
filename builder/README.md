@@ -4,6 +4,10 @@ The script has been run start to finish from a fresh download of this repository
 it made boots and plays. It has only been run on our own PC so far, so if a step fails on yours,
 please open an issue with the last lines it printed.
 
+**An easier way is coming:** a zip you download, unzip and double-click, with no DreamSDK or
+Python to install. You will still need your own copy of the game. We are testing it now. Until it
+is ready, the steps below are the way to build.
+
 `Build-Disc.ps1` makes a Resident Evil 1: Ultimate Dreamcast Edition disc image from your own
 copy of the game. Nothing of Capcom's, and no one else's artwork, is in this repository: every step works on
 your files, on your PC.
@@ -21,7 +25,7 @@ and TeamX. This script only puts their work, and your game, on a Dreamcast disc.
 
 | If you also have | The disc gets |
 |---|---|
-| Your own PlayStation *Resident Evil: Director's Cut Dual Shock Ver.* (SLUS-00747), ripped to BIN/CUE | The Director's Cut content, the item for the Lost Brothers' note, and cleaner pictures in eleven of the movies |
+| Your own PlayStation *Resident Evil: Director's Cut Dual Shock Ver.* (SLUS-00747), ripped to BIN/CUE | The Director's Cut content, the Battle Game (for now, see below), the item for the Lost Brothers' note, and cleaner pictures in eleven of the movies |
 | The Resident Evil Seamless HD Project pack (reshdp.com), downloaded and unzipped | SHARP PICTURES |
 
 **On your PC (Windows 10 or 11):**
@@ -39,10 +43,10 @@ and TeamX. This script only puts their work, and your game, on a Dreamcast disc.
 2. Open PowerShell in the repository folder and run one of these:
 
 ```powershell
-# The game with every Dreamcast feature (about ten minutes plus the movies)
+# The game with every Dreamcast feature, without the Battle Game (about ten minutes plus the movies)
 powershell -ExecutionPolicy Bypass -File builder\Build-Disc.ps1 -Game "C:\GOG Games\Resident Evil"
 
-# ... with the Director's Cut content
+# ... with the Director's Cut content and the Battle Game
 powershell -ExecutionPolicy Bypass -File builder\Build-Disc.ps1 -Game "C:\GOG Games\Resident Evil" `
     -Ps1Disc "D:\rips\SLUS_00747.cue"
 
@@ -82,6 +86,9 @@ boots CD-Rs (most made before late 2000) will play it.
 
 ## Good to know
 
+- **The Battle Game** is only on the disc if you build with `-Ps1Disc` for now. Its rooms are made
+  from the PC game's own files, but the script skips them in a build without the Director's Cut.
+  We are working on adding it to every build.
 - **The rooms the HD pack has no picture for** (157 of 867) use the game's own picture unless
   you supply upscales with `-Upscales <folder>`: PNGs named `USA_<Stage>_<RCxxxx>.png` or
   `DC_<Stage>_<RCxxxx>.png` at four times the size (we used Real-ESRGAN x4plus).

@@ -6,6 +6,10 @@ own copy of the game.
 
 - **[What the Ultimate Dreamcast Edition is](docs/DREAMCAST_EDITION.md)**: features, what is not in it, how far it has been tested, credits.
 - **[How to build the disc](builder/README.md)**: one script, from your GOG copy of the game.
+- **An easier way is coming:** a zip you download, unzip and double-click, with no DreamSDK or
+  Python to install. You will still need your own copy of the game. We are testing it now and
+  will put it on the [releases page](https://github.com/BrianBGamblin/resident-evil-1-ultimate-dreamcast-edition/releases)
+  when it is ready.
 
 ## What makes this one special
 
@@ -14,7 +18,8 @@ with things no other version of the game has.
 
 - **Sega Saturn exclusives, playable.** The Ticks in the underground, the second Tyrant in the
   lab, and the whole **Battle Game**: 15 rooms, a set loadout, Zombie Wesker and a golden Tyrant.
-  All of it comes from the GOG copy alone; no Saturn disc is needed.
+  No Saturn disc is needed. The Ticks and the Tyrant are in every build; for now the Battle Game
+  is only on the disc if you build with the Director's Cut disc (see below).
 - **THE LOST BROTHERS.** A new optional scenario found only here: two brothers in the mansion,
   with their own voices and their own story.
 - **ATMOSPHERE.** Lamps glow and flicker, a gunshot lights the room, mist hangs in the right
@@ -36,14 +41,16 @@ Every option can be turned off, down to a plain copy of the original game. The
 ## What you need
 
 **Only one thing: the GOG release of Resident Evil** (the 1997 PC version). That alone builds
-the full game with every Dreamcast feature.
+the full game with every Dreamcast feature. The Battle Game is the one exception for now: the
+current script only adds it when you also build with the Director's Cut disc. This page used to
+say the GOG copy was enough for it. That was our mistake, and we are working on making it true.
 
 You do **not** need the Director's Cut, a Sega Saturn disc or the HD pack. Each one is an
 optional extra that adds something if you happen to have it:
 
 | Optional | Adds |
 |---|---|
-| Your own PlayStation *Director's Cut Dual Shock Ver.* disc | Director's Cut content and cleaner pictures in some movies |
+| Your own PlayStation *Director's Cut Dual Shock Ver.* disc | Director's Cut content, the Battle Game (for now) and cleaner pictures in some movies |
 | The Resident Evil Seamless HD Project pack (free download) | SHARP PICTURES |
 
 ## Screenshots
