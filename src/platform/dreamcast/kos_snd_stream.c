@@ -32,6 +32,7 @@
 
 #include <kos/dbglog.h>
 #include <kos/mutex.h>
+#include <kos/thread.h>
 #include <arch/cache.h>
 #include <kos/timer.h>
 #include <dc/g2bus.h>

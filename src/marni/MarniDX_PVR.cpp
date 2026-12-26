@@ -244,7 +244,7 @@ static void WriteHeader(MarniDX::Impl* p, DrawList* dl, int list, MarniHandle te
     // PICTURE SMOOTHING: 0 off, 1 the room backgrounds and their masks, 2 everything
     const bool smooth = sampler == MARNI_SAMPLER_LINEAR || g_dcSet.smooth >= 2 || s.smooth ||
                         (sampler == MARNI_SAMPLER_SCENE && g_dcSet.smooth >= 1);
-    int filter = smooth ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST;
+    const auto filter = smooth ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST;
 
     pvr_poly_cxt_t cxt;
     static const pvr_list_t kPvrList[LIST_COUNT] = { PVR_LIST_OP_POLY, PVR_LIST_PT_POLY, PVR_LIST_TR_POLY };
