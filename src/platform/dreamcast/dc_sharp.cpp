@@ -18,7 +18,11 @@
 // game's own size - is what ATMOSPHERE and the save picture read. A camera without a .pvq, or
 // with SHARP PICTURES off, takes the .pak as before.
 #include <kos.h>
+#if __has_include(<zlib/zlib.h>)
 #include <zlib/zlib.h>
+#else
+#include <zlib.h>          // newer kos-ports: kos/sysroot/dreamcast/include
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>

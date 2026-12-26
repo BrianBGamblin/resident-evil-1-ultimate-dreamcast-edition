@@ -25,11 +25,19 @@ $srcs += @(Get-ChildItem "$port\src\platform\dreamcast" -Include *.cpp, *.c, *.S
     ForEach-Object { 'src/platform/dreamcast/' + $_.Name })
 $srcs += @('src/marni/MarniDX_PVR.cpp')
 
+# Newer KallistiOS versions keep the kos-ports libraries in kos/sysroot/dreamcast, older ones in
+# kos-ports itself. Both are given; a folder that is not there is passed over.
 $arch = '-m4-single -ml -mfsrra -mfsca -matomic-model=soft-gusa -ftls-model=local-exec'
 $common = "$arch -O2 -g -w -fno-PIC -fomit-frame-pointer -ffunction-sections -fdata-sections " +
     "-D__DREAMCAST__ -D_arch_dreamcast -D_arch_sub_pristine -DRE1_DREAMCAST -DRE1_DC_TRACE -Isrc " +
     "-isystem $tc/kos/include -isystem $tc/kos/kernel/arch/dreamcast/include " +
-    "-isystem $tc/kos/addons/include -isystem $tc/kos-ports/include"
+    "-isystem $tc/kos/addons/include -isystem $tc/kos/sysroot/dreamcast/include -isystem $tc/kos-ports/include"
+
+# How the sound streams' lock is let go at the end of a transfer (kos_snd_stream.c).
+$mutexH = "$tc/kos/include/kos/mutex.h"
+if ((Test-Path $mutexH) -and (Select-String -Path $mutexH -Pattern 'mutex_unlock_as_thread' -SimpleMatch -Quiet)) {
+    $common += ' -DRE1_KOS_UNLOCK_AS_THREAD'
+}
 
 # The profiler prints long sample lines; the trace text of a normal build lands in the middle
 # of them and breaks them, so a -Prof build is otherwise silent.
@@ -59,7 +67,7 @@ $n += "cflags = $common"
 # game's structures are #pragma pack(1) (the PC layout), which lets the linker put a global of such
 # a type at an odd address; code that then takes a member's address as an ordinary pointer faults
 # on a real SH4 (address error) and nowhere else. Disc 1 froze in the main hall on exactly that.
-$n += "ldflags = $arch -Wl,--gc-sections -Wl,--wrap=fopen -Wl,--wrap=fclose -Wl,-Map=$out/re1.map -Tdc/shlelf_align4.xc -nostdlib -L$tc/kos/lib/dreamcast -L$tc/kos/addons/lib/dreamcast -L$tc/kos-ports/lib"
+$n += "ldflags = $arch -Wl,--gc-sections -Wl,--wrap=fopen -Wl,--wrap=fclose -Wl,-Map=$out/re1.map -Tdc/shlelf_align4.xc -nostdlib -L$tc/kos/lib/dreamcast -L$tc/kos/addons/lib/dreamcast -L$tc/kos/sysroot/dreamcast/lib -L$tc/kos-ports/lib"
 $n += 'rule cxx'
 $n += '  command = $cxx $cflags -std=gnu++17 -fno-rtti -MMD -MF $out.d -c $in -o $out'
 $n += '  depfile = $out.d'

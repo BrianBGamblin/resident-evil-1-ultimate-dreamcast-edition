@@ -32,6 +32,7 @@
 
 #include <kos/dbglog.h>
 #include <kos/mutex.h>
+#include <kos/sem.h>
 #include <kos/thread.h>
 #include <arch/cache.h>
 #include <kos/timer.h>
@@ -127,7 +128,24 @@ unsigned kos_stream_guard_checks = 0, kos_stream_guard_bad = 0;
 #define STREAM_GUARD_BYTES 32   /* after each side's buffer: the guard sample, DMA-aligned */
 static uint32_t *sep_buffer[2] = {NULL, NULL};
 
+/* The lock around the split buffers and the DMA. A transfer's end is an interrupt, and it lets go
+   of the lock the filling thread took. In the KOS this file came from that is a mutex and
+   mutex_unlock_as_thread(); KOS dropped that function in December 2025, three months before its
+   version number moved, and uses a semaphore since. dc/build.ps1 looks for the function and
+   defines RE1_KOS_UNLOCK_AS_THREAD if it is there; the semaphore works with every version. */
+#ifdef RE1_KOS_UNLOCK_AS_THREAD
 static mutex_t stream_mutex = MUTEX_INITIALIZER;
+#define stream_lock()               mutex_lock(&stream_mutex)
+#define stream_unlock()             mutex_unlock(&stream_mutex)
+#define stream_lock_owner(s)        ((s)->mutex_thd = thd_current)
+#define stream_unlock_from_irq(s)   mutex_unlock_as_thread(&stream_mutex, (s)->mutex_thd)
+#else
+static semaphore_t stream_sem = SEM_INITIALIZER(1);
+#define stream_lock()               sem_wait(&stream_sem)
+#define stream_unlock()             sem_signal(&stream_sem)
+#define stream_lock_owner(s)        ((void)(s))
+#define stream_unlock_from_irq(s)   ((void)(s), sem_signal(&stream_sem))
+#endif
 
 /* The meter's third line (MarniDX_PVR.cpp). How long each refill took to land in sound RAM, from
    the start of its transfer to the end of it: the count of them, the ones over 100 ms and the
@@ -140,8 +158,8 @@ static uint64_t dma_t0;
 
 /* For audio.cpp and dc_reverb.cpp: held for each piece of a copy into sound RAM, so the copy never
    runs while a stream's transfer is on the bus, nor a transfer start in the middle of a piece. */
-void kos_stream_bus_lock(void) { mutex_lock(&stream_mutex); }
-void kos_stream_bus_unlock(void) { mutex_unlock(&stream_mutex); }
+void kos_stream_bus_lock(void) { stream_lock(); }
+void kos_stream_bus_unlock(void) { stream_unlock(); }
 
 static int max_channels = 0;
 static size_t max_buffer_size = 0;
@@ -475,7 +493,7 @@ void snd_stream_destroy(snd_stream_hnd_t hnd) {
         return;
     }
 
-    mutex_lock(&stream_mutex);
+    stream_lock();
     snd_stream_stop(hnd);
     snd_sfx_chn_free(streams[hnd].ch[0]);
 
@@ -497,7 +515,7 @@ void snd_stream_destroy(snd_stream_hnd_t hnd) {
     // dbglog(DBG_INFO, "snd_stream: dealloc'd channels %d/%d\n", streams[hnd].ch[0], streams[hnd].ch[1]);
     memset(streams + hnd, 0, sizeof(streams[0]));
 
-    mutex_unlock(&stream_mutex);
+    stream_unlock();
 }
 
 /* Shut everything down and free mem */
@@ -706,7 +724,7 @@ static inline void dma_done(void *data) {
     kos_stream_dma_count++;
     if(ms > 100) kos_stream_dma_slow++;
     if(ms > kos_stream_dma_max_ms) kos_stream_dma_max_ms = ms;
-    mutex_unlock_as_thread(&stream_mutex, stream->mutex_thd);
+    stream_unlock_from_irq(stream);
 }
 
 static inline void dma_chain(void *data) {
@@ -723,7 +741,7 @@ static int snd_stream_transfer(strchan_t *stream, void *first_buf,
     int rs;
 
     dcache_purge_range((uintptr_t)first_buf, size);
-    stream->mutex_thd = thd_current;
+    stream_lock_owner(stream);
     dma_t0 = timer_us_gettime64();
 
     if(stream->channels == 2) {
@@ -744,7 +762,7 @@ static int snd_stream_transfer(strchan_t *stream, void *first_buf,
             break;
         }
         if(errno != EINPROGRESS) {
-            mutex_unlock(&stream_mutex);
+            stream_unlock();
             return -1;
         }
         thd_pass();
@@ -804,7 +822,7 @@ static size_t snd_stream_fill(snd_stream_hnd_t hnd, uint32_t offset, size_t size
             if(offset == 0) stream_guard(stream, 0, &zero);
         }
         else {
-            mutex_lock(&stream_mutex);
+            stream_lock();
             memset(sep_buffer[0], 0, needed_bytes / chans);
             if(chans == 2) {
                 memset(sep_buffer[1], 0, needed_bytes / chans);
@@ -833,7 +851,7 @@ static size_t snd_stream_fill(snd_stream_hnd_t hnd, uint32_t offset, size_t size
             if(offset == 0) stream_guard(stream, 0, data);
             return got_bytes;
         }
-        mutex_lock(&stream_mutex);
+        stream_lock();
 
         if(!__is_aligned(data, 32)) {
             memcpy(sep_buffer[0], data, got_bytes);
@@ -850,7 +868,7 @@ static size_t snd_stream_fill(snd_stream_hnd_t hnd, uint32_t offset, size_t size
         got_bytes = (got_bytes + 8) & ~7;
     }
 
-    mutex_lock(&stream_mutex);
+    stream_lock();
 
     if(stream->bitsize == 16) {
         /* always the C split: the library's assembly one swaps the sides as well */
