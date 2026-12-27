@@ -11,6 +11,18 @@ own copy of the game.
   will put it on the [releases page](https://github.com/BrianBGamblin/resident-evil-1-ultimate-dreamcast-edition/releases)
   when it is ready.
 
+## See it running
+
+[![Preview: the options switched off and on, side by side](docs/video/options-preview.webp)](https://github.com/BrianBGamblin/resident-evil-1-ultimate-dreamcast-edition/releases/download/v1.0/RE1-Dreamcast-options-video.mp4)
+
+**[Get the whole video](https://github.com/BrianBGamblin/resident-evil-1-ultimate-dreamcast-edition/releases/download/v1.0/RE1-Dreamcast-options-video.mp4)** (92 seconds, with sound, 35 MB): the options switched OFF and ON,
+side by side, the Battle Game, and the two brothers in their own voices.
+
+Recorded from the Dreamcast build running in an emulator; SHARP PICTURES is shown from
+screenshots. For now the Battle Game needs a disc built with the Director's Cut (see below).
+Music: "Volatile Reaction" by Kevin MacLeod ([incompetech.com](https://incompetech.com)),
+licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## What makes this one special
 
 The whole 1996 game on a real Sega Dreamcast, from a CD-R, with saves on your memory card, and
