@@ -1106,10 +1106,12 @@ void load_room_bg_image(void) // 0x004629c0
     {
         // ATMOSPHERE: the lamps and the light in this picture (after display_image, which
         // says a picture that is not a room's is up)
-        extern void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera);
+        extern void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera, bool ownCameras);
         int fileStage = room_file_stage();
-        if (fileStage >= STAGE_ARRANGE_FIRST) fileStage -= STAGE_ARRANGE_FIRST;
-        dc_atmos_capture((const uint16_t*)g_TimImageBuffer__bitmap, 320, 240, fileStage, g_roomId, g_roomCameraId);
+        // ADVANCED's arrange rooms are the base rooms seen by other cameras
+        const bool arrange = fileStage >= STAGE_ARRANGE_FIRST;
+        if (arrange) fileStage -= STAGE_ARRANGE_FIRST;
+        dc_atmos_capture((const uint16_t*)g_TimImageBuffer__bitmap, 320, 240, fileStage, g_roomId, g_roomCameraId, arrange);
     }
 #endif
     dbg_printf("[bg] camera %d: unpack %lu ms, show %lu ms\n", (int)g_roomCameraId,

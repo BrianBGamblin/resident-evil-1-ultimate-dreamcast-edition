@@ -712,7 +712,9 @@ bool Danger(void)
 }  // namespace
 
 // ---- the hooks -------------------------------------------------------------------------
-void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera)
+// ownCameras: an arrange room of the Director's Cut (ADVANCED), whose shots are not the ones the
+// moonlight was placed on: none there, or it hangs in the air (DemonJuice, the east stairs, #2)
+void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera, bool ownCameras)
 {
     if (ps1 == NULL || w < 320 || h < 240) { s_roomPicture = false; return; }
     const uint64_t t0 = timer_us_gettime64();
@@ -775,7 +777,7 @@ void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, in
         for (int i = 0; i < s_partCount; i++) SeedPart(s_parts[i], s_partsKind, true);
     }
     s_beam = -1;
-    for (size_t i = 0; i < sizeof(kBeams) / sizeof(kBeams[0]); i++) {
+    for (size_t i = 0; !ownCameras && i < sizeof(kBeams) / sizeof(kBeams[0]); i++) {
         if (kBeams[i].stage != stage || kBeams[i].room != room || kBeams[i].cam != camera) continue;
         s_beam = (int)i;
         // moonlight, coloured by the glass it comes through

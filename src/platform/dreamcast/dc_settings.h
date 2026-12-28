@@ -97,7 +97,7 @@ void dc_subs_anchor(uint32_t zeroMs);   // a movie's clock started: its time zer
 void dc_subs_draw(void);
 void dc_meter_text(int row, const char* line);
 // ATMOSPHERE (dc_atmos.cpp)
-void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera);  // a room picture shown
+void dc_atmos_capture(const uint16_t* ps1, int w, int h, int stage, int room, int camera, bool ownCameras);  // a room picture shown
 void dc_atmos_picture(void);           // display_image: some other picture is shown
 void dc_atmos_bg_drawn(void);          // the room picture went down this frame (Rendering.cpp)
 int dc_atmos_object(const float view[3], float cx, float cy, float kx, float ky, float mul[3], float dir[3], float col[3]);
