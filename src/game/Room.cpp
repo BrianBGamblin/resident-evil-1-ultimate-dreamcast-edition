@@ -993,6 +993,14 @@ void load_room_bg(void) // 0x00462b00
 #endif
                 if (!room_bg_webp_preload(g_bgPathTemplate, camCounter - 1)) {
                     fileSize = (int)LoadFile(g_bgPathTemplate, &g_bgCacheBuffer[totalSize], 2);
+                    // A miss is (size_t)-1: added to totalSize it moves every later camera's
+                    // picture off its place, and the room is black from the next angle on
+                    // (as the masks below).
+                    if (fileSize < 0) {
+                        dbg_printf("[bg] %s could not be read - camera %d has no picture\n",
+                                   g_bgPathTemplate, camCounter - 1);
+                        fileSize = 0;
+                    }
                 }
                 totalSize += fileSize;
             } while (camCounter < (int)(unsigned int)g_RdtPointer->cameras_count);

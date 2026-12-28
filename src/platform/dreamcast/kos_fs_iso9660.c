@@ -239,6 +239,63 @@ static void dc_sim_drive(uint32_t sector, int count) {
     thd_sleep((int)ms);
 }
 
+/*
+ * Every read of the drive goes through here. A console's laser misses a sector now and then
+ * (a warm drive, a tired laser, a so-so burn) and the drive then fails the whole command,
+ * however long the read was. Nothing above this asked again: the room, the model or the piece
+ * of film was simply not there (issue #2: rooms without backgrounds, white dogs, a scrambled
+ * film). So a read that fails is asked for again, now in small pieces, so that one bad spot
+ * does not cost the rest of a long read; from a piece's second failure on the drive is started
+ * afresh first, which is also what it wants after reporting a changed disc.
+ *
+ * Test aid: with dc_sim_fail_every set (input script READFAIL), about one command in that many
+ * fails and leaves junk behind.
+ */
+#define DC_RETRY_SECTORS 16
+#define DC_RETRY_TRIES 4            /* per piece, after the first attempt at the whole read */
+int dc_sim_fail_every = 0;
+
+static int dc_drive_read(void *buf, uint32_t sector, int count) {
+    int rv;
+    dc_sim_drive(sector, count);
+    rv = cdrom_read_sectors_ex(buf, sector + 150, count, CDROM_READ_DMA);
+    if(rv == ERR_OK && dc_sim_fail_every > 0) {
+        static uint32_t dice = 12345;
+        dice = dice * 1103515245u + 12345u;
+        if((dice >> 16) % (uint32_t)dc_sim_fail_every == 0) {
+            memset(buf, 0xA5, (size_t)count * 2048);
+            rv = (dice & 0x8000) ? ERR_SYS : ERR_DISC_CHG;
+        }
+    }
+    return rv;
+}
+
+static int dc_read_sectors(void *buf, uint32_t sector, int count) {
+    int rv = dc_drive_read(buf, sector, count);
+    int at, n, tries;
+
+    if(rv == ERR_OK)
+        return rv;
+    printf("[DISC] read of %d at %lu failed (%d)\n", count, (unsigned long)sector, rv);
+
+    for(at = 0; at < count; at += n) {
+        n = count - at < DC_RETRY_SECTORS ? count - at : DC_RETRY_SECTORS;
+        for(tries = 0; tries < DC_RETRY_TRIES; tries++) {
+            if(tries > 0) {
+                thd_sleep(50 * tries);
+                cdrom_reinit();
+            }
+            rv = dc_drive_read((uint8_t *)buf + at * 2048, sector + at, n);
+            if(rv == ERR_OK) break;
+        }
+        if(rv != ERR_OK) {
+            printf("[DISC] %d at %lu given up (%d)\n", n, (unsigned long)(sector + at), rv);
+            return rv;
+        }
+    }
+    return ERR_OK;
+}
+
 /* List of cache blocks (ordered least recently used to most recently) */
 #define NUM_CACHE_BLOCKS 32
 /* DevilutionX Dreamcast: a directory is searched from its first sector on, one sector after
@@ -417,11 +474,14 @@ static int bread_cache(cache_block_t **cache, uint32_t sector) {
     // dbglog(DBG_DEBUG, "Stream stop for %s read\n", cache == icache ? "cached" : "inode");
 
     if(cache == icache && dc_volume_end != 0 && sector + DC_DIR_CLUSTER <= dc_volume_end) {
-        static uint8_t alignas(32) cluster[DC_DIR_CLUSTER * 2048];
+        /* Lined up here, not with alignas: the linker script (dc/shlelf_align4.xc) packs every
+           section to 4 bytes, and the drive refused the buffer whenever it fell off a 32-byte
+           line (each time, for one build and not the next). */
+        static uint8_t cluster_room[DC_DIR_CLUSTER * 2048 + 31];
+        uint8_t *cluster = (uint8_t *)(((uintptr_t)cluster_room + 31) & ~(uintptr_t)31);
         uint64_t dc_t0 = timer_us_gettime64();
         int k, slot;
-        dc_sim_drive(sector, DC_DIR_CLUSTER);
-        j = cdrom_read_sectors_ex(cluster, sector + 150, DC_DIR_CLUSTER, CDROM_READ_DMA);
+        j = dc_read_sectors(cluster, sector, DC_DIR_CLUSTER);
         dc_cdlog_add_read('i', sector, DC_DIR_CLUSTER, dc_t0);
         if(j == ERR_OK) {
             /* last to first, so the sector that was asked for ends up most recently used */
@@ -453,8 +513,7 @@ static int bread_cache(cache_block_t **cache, uint32_t sector) {
     /* Load the requested block */
     {
         uint64_t dc_t0 = timer_us_gettime64();
-        dc_sim_drive(sector, 1);
-        j = cdrom_read_sectors_ex(cache[i]->data, sector + 150, 1, CDROM_READ_DMA);
+        j = dc_read_sectors(cache[i]->data, sector, 1);
         dc_cdlog_add_read(cache == icache ? 'i' : 'c', sector, 1, dc_t0);
     }
 
@@ -462,7 +521,10 @@ static int bread_cache(cache_block_t **cache, uint32_t sector) {
         //dbglog(DBG_ERROR, "fs_iso9660: can't read_sectors for %d: %d\n",
         //  sector+150, j);
         if(j == ERR_DISC_CHG || j == ERR_NO_DISC) {
-            init_percd();
+            /* The next open looks at the disc afresh. Not here (as KOS does): init_percd clears
+               the caches, whose lock this thread holds, and the loader waited for itself for
+               ever on a black screen, the picture and the sound still running. */
+            percd_done = 0;
         }
 
         if(cache == icache) dc_dir_read_failed = 1;
@@ -844,8 +906,7 @@ static void dc_index_load(void) {
     dc_index_memory = aligned_alloc(32, sectors * 2048);
     if(!dc_index_memory) return;
     dc_t0 = timer_us_gettime64();
-    dc_sim_drive(extent, (int)sectors);
-    if(cdrom_read_sectors_ex(dc_index_memory, extent + 150, (int)sectors, CDROM_READ_DMA) != ERR_OK) {
+    if(dc_read_sectors(dc_index_memory, extent, (int)sectors) != ERR_OK) {
         free(dc_index_memory);
         dc_index_memory = NULL;
         return;
@@ -1152,8 +1213,7 @@ static const uint8_t *dc_ra_get(iso_fd_t *fd, uint32_t sector) {
     iso_abort_stream(false);
     {
         uint64_t dc_t0 = timer_us_gettime64();
-        dc_sim_drive(sector, n);
-        int rv = cdrom_read_sectors_ex(w->data, sector + 150, n, CDROM_READ_DMA);
+        int rv = dc_read_sectors(w->data, sector, (int)n);
         dc_cdlog_add_read('a', sector, n, dc_t0);
         if(rv != ERR_OK) {
             w->start = (uint32_t)-1;
@@ -1172,7 +1232,7 @@ static ssize_t iso_read_sync(void * h, void *buf, size_t bytes) {
     size_t toread, thissect;
     uint8_t * outbuf;
     size_t remain_size = 0, req_size;
-    uint32_t sector;
+    uint32_t sector, start_ptr;
     iso_fd_t *fd = (iso_fd_t *)h;
 
     /* Check that the fd is valid */
@@ -1184,6 +1244,7 @@ static ssize_t iso_read_sync(void * h, void *buf, size_t bytes) {
     rv = 0;
     outbuf = (uint8_t *)buf;
     mutex_lock(&fh_mutex);
+    start_ptr = fd->ptr;
 
     /* Read zero or more sectors into the buffer from the current pos */
     while(bytes > 0) {
@@ -1304,8 +1365,7 @@ read_loop:
             toread = thissect * 2048;
             {
                 uint64_t dc_t0 = timer_us_gettime64();
-                dc_sim_drive(sector, thissect);
-                c = cdrom_read_sectors_ex(outbuf, sector + 150, thissect, CDROM_READ_DMA);
+                c = dc_read_sectors(outbuf, sector, (int)thissect);
                 dc_cdlog_add_read('d', sector, thissect, dc_t0);
             }
 
@@ -1345,6 +1405,7 @@ end_loop:
     return rv;
 
 read_error:
+    fd->ptr = start_ptr;        /* nothing was read, so asking again reads the same bytes */
     errno = EIO;
     mutex_unlock(&fh_mutex);
     return -1;

@@ -112,7 +112,12 @@ bool IoRead(void* dst, uint32_t n)
             if (s_io == NULL) s_io = (uint8_t*)memalign(32, IO_BYTES);
             if (s_io == NULL) return false;
             ssize_t got = fs_read(s_movie.fd, s_io, IO_BYTES);
-            if (got <= 0) return false;
+            if (got <= 0) {
+                // The rest of the file cannot be followed from the middle of a record: the film ends
+                // here. Reading on took pictures for sizes and showed them as coloured lines.
+                s_movie.nextRecord = s_movie.pictures;
+                return false;
+            }
             s_ioLen = (uint32_t)got;
             s_ioPos = 0;
         }

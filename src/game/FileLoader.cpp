@@ -77,8 +77,12 @@ size_t LoadFile(const char* path, void* buffer, unsigned char flags)
                 return fileSize;
             }
 
-            // Partial read - treat as failure
-            return (size_t)-1;
+            // Partial read: open it afresh and read it once more (a disc drive that lost its
+            // place has closed the file under us), then treat it as a failure.
+            if (showError) return (size_t)-1;
+            showError = TRUE;
+            retryCount++;
+            continue;
         }
 
         // File open failed

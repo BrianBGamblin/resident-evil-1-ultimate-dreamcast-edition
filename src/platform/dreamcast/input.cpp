@@ -61,6 +61,7 @@ int dc_script_mortal = 0;
 // survivor lived, 3 = both, 0 = alone), to test the ending movies, results and credits.
 void DebugScript_RequestEnding(int survivors);
 void DebugScript_Typewriter(void);      // "<seconds> TYPEWRITER": the save flow of a typewriter
+extern "C" int dc_sim_fail_every;     // kos_fs_iso9660.c: the failing-drive test
 extern "C" unsigned dc_sim_seeks;   // kos_fs_iso9660.c: seeks counted by the slow-drive test
 extern int dc_sim_slow_movie_ms;    // video.cpp: "<any> SLOWMOVIE <ms>" slows the movie decoder
 extern int dc_input_hold;           // dcopt.cpp: Dreamcast Options just closed
@@ -149,6 +150,10 @@ static DWORD ScriptMask(void)
                     if (sscanf(line, "%f MUZZLE %d", &at, &value) == 2) {       // the shot's flash, from the start
                         if (g_dcSet.atmos == 0) g_dcSet.atmos = 1;
                         dc_muzzle_long = value > 1;            // 2: a second-long flash, to photograph
+                        continue;
+                    }
+                    if (sscanf(line, "%f READFAIL %d", &at, &value) == 2) {     // from then on one disc read in this many fails (0: none)
+                        if (s_healthCount < 48) s_healths[s_healthCount++] = { (DWORD)(at * 1000.0f), 1300000 + value, false };
                         continue;
                     }
                     if (sscanf(line, "%f CLEAR %d", &at, &value) == 2) {        // the sound's clarity lift, from the start (audio.cpp)
@@ -306,6 +311,11 @@ static DWORD ScriptMask(void)
     for (int i = 0; i < s_healthCount; i++) {
         if (!s_healths[i].done && now >= s_healths[i].atMs) {
             s_healths[i].done = true;
+            if (s_healths[i].value >= 1300000) {
+                dc_sim_fail_every = s_healths[i].value - 1300000;
+                printf("[SCRIPT] one disc read in %d fails\n", dc_sim_fail_every);
+                continue;
+            }
             if (s_healths[i].value >= 1200000) {
                 for (int n = 0; n < 30; n++) {
                     Entity& e = g_EnemiesList[n];
