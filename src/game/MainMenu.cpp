@@ -2387,11 +2387,18 @@ static void menu_load_item_model(void)
     strcat(DAT_008e1cb0, pcVar6);
     strcat(DAT_008e1cb0, (const char*)g_ItemModelExtIVM);
 
-    LoadFile(DAT_008e1cb0, g_TimImageBuffer__bitmap, 0x20);
+    // Port-added: a file that could not be read is no model. What a failed read leaves behind can
+    // still begin like one (most items keep their model behind the picture, past the first 64 KB
+    // the disc drive is asked for), and the viewer then turned an empty one.
+    const int loaded = (int)LoadFile(DAT_008e1cb0, g_TimImageBuffer__bitmap, 0x20);
+    if (loaded <= 0) *(int*)g_TimImageBuffer__bitmap = 0;
     g_TextureCurrentPage = 0x1c;
     g_TextureBankID = 0x15;
     FUN_00484420(g_TimImageBuffer__bitmap, (void*)0xd024cc);
     DAT_00ae9f1e = DAT_00ae9f1e | 0x80;
+    if (loaded <= 0) {
+        SUBMENU_STATE_ID = 0;   // the next look at the item reads its file again
+    }
 }
 
 // (0x004387e0) - Get EKG wave data index
@@ -6458,12 +6465,16 @@ int FUN_0044e1b0(void)
     switch (DAT_00ae9f49) {
     case 0:
         // Model setup: resolve the model pointers and initialise the joint chain
-        if (g_itemModelTmdBase == 0) {
-            return 0;   // the model file failed to load; keep the viewer inert
-        }
+        // Port-added: with no model (its file could not be read) the viewer goes on with an empty
+        // window. It used to stop here for good, and with it a pick-up: the item was never handed
+        // over and no button left the screen.
         DAT_00ae9f49 = 1;
-        ResolveAnimPointers((unsigned char*)(g_itemModelTmdBase + 4));
-        DAT_00ae9f4b = *(unsigned char*)(g_itemModelTmdBase + 8);
+        if (g_itemModelTmdBase != 0) {
+            ResolveAnimPointers((unsigned char*)(g_itemModelTmdBase + 4));
+            DAT_00ae9f4b = *(unsigned char*)(g_itemModelTmdBase + 8);
+        } else {
+            DAT_00ae9f4b = 1;
+        }
         // Sca chain: Sca[2] (root) <- Sca[1] <- Sca[0]
         InitScaMatrix(0, (ScaMatrixData*)&g_viewerScaMatrices[2 * 0x50 / 4]);
         InitScaMatrix((int)&g_viewerScaMatrices[2 * 0x50 / 4], (ScaMatrixData*)&g_viewerScaMatrices[0x50 / 4]);
@@ -6807,6 +6818,7 @@ void FUN_00484740(int slot, int depth)
 static void FUN_004844c0(void)
 {
     int slot = g_itemRenderSlot;
+    if (g_itemModelTmdBase == 0) return;    // port-added: no model to draw (the slots hold the last one)
 
     // Build the 4x4 float matrix from the GTE rotation/translation buffer
     // (same layout as the entity render path).
@@ -6975,9 +6987,9 @@ static void ItemStpPage_KnockOutStpTexels(void)
 // texture page (bank 0x15) and the Direct3DTMD slot(s) from the TMD header.
 static void FUN_004841f0(void)
 {
-    int local_10 = *(int*)(g_itemModelTmdBase + 8);   // TMD object count
     g_itemModelTmdCount = 0;
     if (g_itemModelTmdBase == 0) return;
+    int local_10 = *(int*)(g_itemModelTmdBase + 8);   // TMD object count
     if (local_10 < 1 || local_10 >= 3) return;
 
     ResolveAnimPointers((unsigned char*)(g_itemModelTmdBase + 4));

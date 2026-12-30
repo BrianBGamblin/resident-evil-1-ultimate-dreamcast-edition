@@ -235,6 +235,8 @@ LAB_00480d7c:
                     load_room_bg();
                     load_room_bg_masks();
                     g_main_state_flags |= MSF_CAMERA_REDRAW;
+                } else if ((g_main_state_flags & MSF_CAMERA_LOCK) == 0 && dc_sharp_show_again_due()) {
+                    g_main_state_flags |= MSF_CAMERA_REDRAW;    // one it could not have before
                 }
 #endif
                 // 0x00480dcd-0x00480de8: Camera zone switching

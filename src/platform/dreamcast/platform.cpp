@@ -447,6 +447,27 @@ void dc_load_breath(void)
     if (plat_time_ms() - dc_task_resumed_ms >= 12 && CoopWanted()) Task_sleep(1);
 }
 
+// The drive did not give a file the disc carries. Waits a moment (the door goes on in it) and says
+// whether to ask again; `since` starts at 0. A drive that lost its place is back within a second or
+// two, and what is asked for in between was simply missing: an item without its picture, a room in
+// the ordinary pictures. After a wait in vain (a disc taken out, a dead spot) the next are shorter,
+// until a file comes again (dc_drive_ok): a room asks for some thirty files.
+static int s_drivePatience = 6000;
+int dc_drive_again(uint64_t* since)
+{
+    const uint64_t now = timer_ms_gettime64();
+    if (*since == 0) *since = now;
+    if (now - *since >= (uint64_t)s_drivePatience) { s_drivePatience = s_drivePatience > 1000 ? 1000 : 200; return 0; }
+    if (CoopWanted()) {
+        while (timer_ms_gettime64() - now < 200 && CoopWanted()) CoopYield();
+    } else {
+        thd_sleep(200);
+    }
+    return 1;
+}
+void dc_drive_ok(void) { s_drivePatience = 6000; }
+void dc_drive_brief(void) { s_drivePatience = 200; }     // a read in play, with no door over the wait
+
 void dc_coop_install(void)
 {
     dc_cd_coop_wanted = CoopWanted;

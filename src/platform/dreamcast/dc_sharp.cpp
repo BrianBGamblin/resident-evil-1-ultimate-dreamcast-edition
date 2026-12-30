@@ -14,7 +14,9 @@
 // The room code keeps its own steps: a camera's .pvq is read into the room's picture cache in
 // place of its .pak (load_room_bg, load_room_bg_masks), and when the camera is shown the game's
 // own upload goes ahead with a stand-in picture while MarniDX_PVR.cpp takes the sharp texture
-// for it (dc_sharp_next). The stand-in - every 2x2 block of the sharp picture averaged, so the
+// for it (dc_sharp_next). A picture that could not be read or had no memory to go to is not given up:
+// it is asked for again while the drive may still come back, whenever its camera comes up, and a few
+// times while the camera stays (issue #2: rooms in their ordinary pictures after a pick-up). The stand-in - every 2x2 block of the sharp picture averaged, so the
 // game's own size - is what ATMOSPHERE and the save picture read. A camera without a .pvq, or
 // with SHARP PICTURES off, takes the .pak as before.
 #include <kos.h>
@@ -24,6 +26,8 @@
 #include <zlib.h>          // newer kos-ports: kos/sysroot/dreamcast/include
 #endif
 
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +41,9 @@
 
 DcSharpTexture dc_sharp_next;
 
+int dc_drive_again(uint64_t* since);    // platform.cpp: wait for a drive that lost its place
+void dc_drive_ok(void);
+
 namespace {
 
 struct PvqHeader {
@@ -46,7 +53,9 @@ struct PvqHeader {
 };
 
 enum { MAX_CAMS = 16 };
-struct Cached { const uint8_t* file; int size; char spill[48]; };   // spill: the key, read at the cut
+// spill: the key, read at the cut; unread: times in this room that the drive did not give it
+struct Cached { const uint8_t* file; int size; char spill[48]; int unread; };
+enum { GIVE_UP = 5 };       // ...after which the room does without: a bad spot on the disc stays bad
 char s_pageKey[16][48];     // the pages noted while the room's objspr paks load, read after them
 Cached s_bg[MAX_CAMS], s_page[MAX_CAMS];
 int s_roomSharp = 0;        // this room was loaded with SHARP PICTURES on
@@ -56,6 +65,12 @@ int s_have = -1;            // the disc carries HD/ (-1 not looked yet)
 int s_reloadWanted = 0;     // SHARP PICTURES was switched: this room's pictures again (GameLoop.cpp)
 int s_roomPicture = 0;      // the picture up is this room's camera (not a file, a map, the title)
 uint8_t* s_texData = NULL;  // the texture being handed over
+char s_pak[MAX_CAMS][64];   // the cameras' own pictures, by path (dc_sharp_pak_late)
+bool s_pakLate[MAX_CAMS];   // that one is not in the cache
+int s_shownCam = -1;        // the camera whose picture was asked for last
+int s_missedBg = -1, s_missedPage = -1;     // a camera that went up without its sharp picture, its page
+int s_missedTries = 0;      // times it was shown again for that
+uint64_t s_missedAt = 0;
 
 // The file's name on the disc: "<root>HD/<TREE>/<path>.pvq" for a game path ("stage1\rc1060.pak").
 bool SharpPath(const char* key, char* out, size_t size)
@@ -67,21 +82,50 @@ bool SharpPath(const char* key, char* out, size_t size)
     return true;
 }
 
-// Read a .pvq into dst (at most room bytes). Returns its size, 0 when there is none, or minus its
-// size when it does not fit. (The disc's own calls: a stdio fseek to the end reads the file's last sector.)
-int ReadPvq(const char* key, uint8_t* dst, int room)
+// Read a .pvq into dst (at most room bytes; dst NULL: into *made, a buffer of its own that the caller
+// frees). Returns its size, 0 when the disc has none, minus its size when it does not fit, kUnread when
+// it is there and did not come. (The disc's own calls: a stdio fseek to the end reads the file's last
+// sector.) A read that fails is asked for again for as long as the drive may still come back: asked
+// once, the drive was on its feet again by the time the .pak was wanted, and the room took that.
+// (wait false: asked once, for a cut in play, where nothing hides the wait. kNoHeap: no buffer for it.)
+const int kUnread = INT_MIN, kNoHeap = INT_MIN + 1;
+int ReadPvq(const char* key, uint8_t* dst, int room, uint8_t** made = NULL, bool wait = true)
 {
     char path[300];
     if (!SharpPath(key, path, sizeof(path))) return 0;
-    file_t f = fs_open(path, O_RDONLY);
-    if (f == FILEHND_INVALID) return 0;
-    const int size = (int)fs_total(f);
-    int got = 0;
-    if (size > room) { fs_close(f); return -size; }
-    if (size > (int)sizeof(PvqHeader)) got = (int)fs_read(f, dst, (size_t)size);
-    fs_close(f);
-    if (got != size || memcmp(dst, "PVQ1", 4) != 0) return 0;
-    return got;
+    uint64_t since = 0;
+    do {
+        errno = 0;
+        file_t f = fs_open(path, O_RDONLY);
+        if (f == FILEHND_INVALID) {
+            if (errno == ENOENT) return 0;
+            continue;
+        }
+        const int size = (int)fs_total(f);
+        if (dst != NULL && size > room) { fs_close(f); return -size; }
+        if (size <= (int)sizeof(PvqHeader)) { fs_close(f); return 0; }
+        // on a 32-byte line the drive reads the file in one go (kos_fs_iso9660.c), not 64 KB at a time
+        uint8_t* to = dst != NULL ? dst : (uint8_t*)memalign(32, size);
+        if (to == NULL) { fs_close(f); return kNoHeap; }
+        const int got = (int)fs_read(f, to, (size_t)size);
+        fs_close(f);
+        if (got == size) {
+            dc_drive_ok();
+            if (memcmp(to, "PVQ1", 4) == 0) { if (made != NULL) *made = to; return size; }
+            if (dst == NULL) free(to);
+            return 0;
+        }
+        if (dst == NULL) free(to);
+    } while (wait && dc_drive_again(&since));
+    printf("[sharp] %s could not be read\n", key);
+    return kUnread;
+}
+
+// The shown camera's sharp picture or page did not go up: remembered for dc_sharp_show_again_due.
+void Missed(int& which)
+{
+    which = s_shownCam;
+    s_missedAt = timer_ms_gettime64();
 }
 
 // The texture of a cached .pvq, unpacked, armed for the next upload of a picture its size (MarniDX_PVR.cpp
@@ -155,9 +199,18 @@ bool Arm(const uint8_t* file, int fileSize, int w, int h, uint16_t* ps1)
 int dc_sharp_have(void)
 {
     if (s_have < 0) {
-        // the first room picture of the game, which every disc carries
+        // the first room picture of the game, which every disc carries. Only an answer is kept: a
+        // look that failed on the drive is no "no" for the rest of the session.
         char path[300];
-        file_t f = SharpPath("USA/Stage1/RC1000", path, sizeof(path)) ? fs_open(path, O_RDONLY) : FILEHND_INVALID;
+        file_t f = FILEHND_INVALID;
+        if (SharpPath("USA/Stage1/RC1000", path, sizeof(path))) {
+            uint64_t since = 0;
+            do {
+                errno = 0;
+                f = fs_open(path, O_RDONLY);
+            } while (f == FILEHND_INVALID && errno != ENOENT && dc_drive_again(&since));
+            if (f == FILEHND_INVALID && errno != ENOENT) return 0;
+        }
         s_have = f != FILEHND_INVALID;
         if (f != FILEHND_INVALID) fs_close(f);
         printf("[sharp] HD pictures on this disc: %s\n", s_have ? "yes" : "no");
@@ -179,6 +232,10 @@ void room_bg_webp_reset(void)
     memset(s_bg, 0, sizeof(s_bg));
     memset(s_page, 0, sizeof(s_page));
     memset(s_pageKey, 0, sizeof(s_pageKey));
+    memset(s_pak, 0, sizeof(s_pak));
+    memset(s_pakLate, 0, sizeof(s_pakLate));
+    s_shownCam = s_missedBg = s_missedPage = -1;
+    s_missedTries = 0;
     s_cacheEnd = 0;
     s_roomSharp = g_dcSet.sharp && dc_sharp_have();
     s_reloadWanted = 0;         // a room being loaded takes the setting as it is
@@ -195,6 +252,48 @@ int dc_sharp_reload_due(void)
     return 1;
 }
 
+void dc_sharp_missed(void) { Missed(dc_sharp_next.alpha ? s_missedPage : s_missedBg); }
+
+// (few and further and further apart: each is a cut's work, and a reading one may wait for the drive)
+int dc_sharp_show_again_due(void)
+{
+    if (!s_roomPicture || s_shownCam < 0 || (s_missedBg != s_shownCam && s_missedPage != s_shownCam) ||
+        s_missedTries >= 6 || timer_ms_gettime64() - s_missedAt < (1000u << s_missedTries)) return 0;
+    s_missedAt = timer_ms_gettime64();
+    s_missedTries++;
+    printf("[sharp] camera %d again, for its sharp picture\n", s_shownCam);
+    return 1;
+}
+
+// How much of the cache the game's own picture would take, against what is left of it. (A room's .paks
+// all fit; a .pak loaded for a sharp file that did not could run past the end.)
+int dc_sharp_pak_fits(const char* gamePath, int room)
+{
+    if (!s_roomSharp) return 1;
+    char path[300];
+    plat_normalize_path(gamePath, path, sizeof(path));
+    errno = 0;
+    file_t f = fs_open(path, O_RDONLY);
+    // no such file: LoadFile answers for it. One the drive did not give: it may by the time LoadFile
+    // asks, at a size nobody checked - so not into the cache, it is read at the cut
+    if (f == FILEHND_INVALID) return errno == ENOENT;
+    const int size = (int)fs_total(f);
+    fs_close(f);
+    return size >= 0 && size <= room;
+}
+
+void dc_sharp_note_pak(const char* gamePath, int cam, int cached)
+{
+    if (cam < 0 || cam >= MAX_CAMS) return;
+    snprintf(s_pak[cam], sizeof(s_pak[cam]), "%s", gamePath);
+    s_pakLate[cam] = !cached;
+}
+
+const char* dc_sharp_pak_late(int cam)
+{
+    return cam >= 0 && cam < MAX_CAMS && s_pakLate[cam] ? s_pak[cam] : NULL;
+}
+
 void room_hd_note_room(const char* rdtPath)
 {
     if (AssetSourceKey(rdtPath, s_rdtKey, sizeof(s_rdtKey)) == NULL) s_rdtKey[0] = '\0';
@@ -207,6 +306,7 @@ int dc_sharp_cache_bg(const char* gamePath, int cam, void* dst, int room)
     if (AssetSourceKey(gamePath, key, sizeof(key)) == NULL) return 0;
     const int size = ReadPvq(key, (uint8_t*)dst, room);
     if (size < 0) snprintf(s_bg[cam].spill, sizeof(s_bg[cam].spill), "%s", key);
+    if (size == kUnread) s_bg[cam].unread = 1;
     if (size <= 0) return 0;
     s_bg[cam].file = (const uint8_t*)dst;
     s_bg[cam].size = size;
@@ -250,6 +350,7 @@ void dc_sharp_cache_pages(void)
         uint8_t* at = g_bgCacheBuffer + s_cacheEnd;
         const int size = ReadPvq(key, at, (int)sizeof(g_bgCacheBuffer) - s_cacheEnd);
         if (size < 0) snprintf(s_page[cam].spill, sizeof(s_page[cam].spill), "%s", key);
+        if (size == kUnread) s_page[cam].unread = 1;
         if (size <= 0) continue;
         s_page[cam].file = at;
         s_page[cam].size = size;
@@ -257,35 +358,69 @@ void dc_sharp_cache_pages(void)
     }
 }
 
-// A camera's file that did not fit the cache, read now into a buffer of its own for the upload.
-bool ArmSpilled(const char* key, int w, int h, uint16_t* ps1)
+// A file read into a buffer of its own for the upload. Returns ReadPvq's answer; `ok`: it is armed.
+int ArmFile(const char* key, int w, int h, uint16_t* ps1, bool wait, bool& ok)
 {
-    if (key[0] == '\0') return false;
-    char path[300];
-    if (!SharpPath(key, path, sizeof(path))) return false;
-    file_t f = fs_open(path, O_RDONLY);
-    if (f == FILEHND_INVALID) return false;
-    const int size = (int)fs_total(f);
-    // on a 32-byte line the drive reads the file in one go (kos_fs_iso9660.c), not 64 KB at a time
-    uint8_t* buf = (uint8_t*)memalign(32, size);
-    const bool ok = buf != NULL && (int)fs_read(f, buf, (size_t)size) == size && Arm(buf, size, w, h, ps1);
-    fs_close(f);
+    uint8_t* buf = NULL;
+    const int size = ReadPvq(key, NULL, 0, &buf, wait);
+    ok = size > 0 && Arm(buf, size, w, h, ps1);
     free(buf);
+    return size;
+}
+
+// A camera's file that did not fit the cache, or could not be read when the room was loaded. The drive is waited for once per room and picture, no more:
+// behind a bad spot on the disc every cut to the camera would have stood still for it.
+bool ArmSpilled(Cached& c, int w, int h, uint16_t* ps1)
+{
+    bool ok;
+    const int size = ArmFile(c.spill, w, h, ps1, c.unread == 0, ok);
+    if (size == kUnread) c.unread++;
+    else if (size > 0) c.unread = 0;
     return ok;
+}
+
+// A camera's kept file, or the disc's when it is not kept. `missed`: marked when there is one and it
+// could not be had.
+static int ArmKept(Cached& c, int w, int h, uint16_t* ps1, int& missed)
+{
+    if (c.file == NULL && c.spill[0] == '\0') return 0;     // the disc has none for this camera
+    if (c.file == NULL && c.unread >= GIVE_UP) { missed = -1; return 0; }
+    const bool ok = c.file != NULL ? Arm(c.file, c.size, w, h, ps1) : ArmSpilled(c, w, h, ps1);
+    if (ok) { missed = -1; dc_sharp_next.room = 1; }
+    else Missed(missed);
+    return ok ? 1 : 0;
+}
+
+// (a cut puts the page up first, then the picture)
+static void Showing(int cam)
+{
+    if (cam != s_shownCam) { s_shownCam = cam; s_missedTries = 0; s_missedBg = s_missedPage = -1; }
+}
+
+// The game's own picture was read at the cut: not to be had, it is asked for again like a sharp one.
+void dc_sharp_pak_read(int cam, int ok)
+{
+    if (cam < 0 || cam >= MAX_CAMS) return;
+    Showing(cam);
+    if (!ok) Missed(s_missedBg);
+    else if (!s_roomSharp || (s_bg[cam].file == NULL && s_bg[cam].spill[0] == '\0')) s_missedBg = -1;
 }
 
 int dc_sharp_bg(int cam, uint16_t* ps1, int w, int h)
 {
     if (!s_roomSharp || cam < 0 || cam >= MAX_CAMS) return 0;
-    if (s_bg[cam].file == NULL) return ArmSpilled(s_bg[cam].spill, w, h, ps1) ? 1 : 0;
-    return Arm(s_bg[cam].file, s_bg[cam].size, w, h, ps1) ? 1 : 0;
+    Showing(cam);
+    const int ok = ArmKept(s_bg[cam], w, h, ps1, s_missedBg);
+    // the cache holds the sharp file where the game's own would be: that one comes from the disc
+    if (!ok && s_bg[cam].file != NULL) s_pakLate[cam] = true;
+    return ok;
 }
 
 int dc_sharp_page(int cam)
 {
     if (!s_roomSharp || cam < 0 || cam >= MAX_CAMS) return 0;
-    if (s_page[cam].file == NULL) return ArmSpilled(s_page[cam].spill, 0, 0, NULL) ? 1 : 0;
-    return Arm(s_page[cam].file, s_page[cam].size, 0, 0, NULL) ? 1 : 0;
+    Showing(cam);
+    return ArmKept(s_page[cam], 0, 0, NULL, s_missedPage);
 }
 
 // ---- model skins: the bank a TIM went into, named after its file (TmdAnimation.cpp) -----------
@@ -346,7 +481,9 @@ int dc_sharp_model(const char* key, int palette, int w, int h)
     if (!g_dcSet.sharp || key == NULL || !dc_sharp_have()) return 0;
     char name[96];
     snprintf(name, sizeof(name), "%s_M%d", key, palette);
-    if (!ArmSpilled(name, w, h, NULL)) return 0;
+    bool ok;
+    ArmFile(name, w, h, NULL, true, ok);
+    if (!ok) return 0;
     dc_sharp_next.smooth = 1;
     return 1;
 }
@@ -406,7 +543,9 @@ int dc_sharp_from_file(const void* pixels, int w, int h)
 #ifdef RE1_DC_TRACE
         printf("[sharp] %dx%d from %s\n", w, h, name);
 #endif
-        return ArmSpilled(name, w, h, NULL) ? 1 : 0;
+        bool ok;
+        ArmFile(name, w, h, NULL, true, ok);
+        return ok ? 1 : 0;
     }
     return 0;
 }

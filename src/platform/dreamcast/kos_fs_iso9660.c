@@ -592,8 +592,9 @@ static int init_percd(void) {
         return -1;
     }
 
-    if((i = cdrom_read_toc(&toc, false)) != 0)
-        return i;
+    /* (KOS returns the drive's code here, a positive number, which its caller takes for success) */
+    if(cdrom_read_toc(&toc, false) != 0)
+        return -1;
 
     if(!(session_base = cdrom_locate_data_track(&toc)))
         return -1;
@@ -619,7 +620,7 @@ static int init_percd(void) {
         /* Grab and check the volume descriptor */
         blk = biread(session_base + 16 - 150);
 
-        if(blk < 0) return i;
+        if(blk < 0) return blk;
 
         if(memcmp((char*)icache[blk]->data, "\01CD001", 6)) {
             dbglog(DBG_ERROR, "fs_iso9660: disc is not iso9660\r\n");
@@ -878,6 +879,11 @@ static dc_index_entry_t *dc_index = NULL;
 static uint8_t *dc_index_memory = NULL;
 static uint32_t dc_index_count = 0;
 static int dc_index_tried = 0;
+/* Looks that failed on the drive or for want of memory. The index is read again after every
+   hiccup of the drive (init_percd), when the drive is at its worst: one failed read then must not
+   leave the rest of the session without it. */
+#define DC_INDEX_TRIES 40
+static int dc_index_misses = 0;
 /* Test runs: when the index says "not on the disc", look anyway and report a disagreement. */
 int dc_index_verify = 0;
 unsigned dc_index_wrong = 0;
@@ -897,18 +903,26 @@ static void dc_index_load(void) {
     uint64_t dc_t0;
 
     dc_index_tried = 1;
+    dc_dir_read_failed = 0;
     de = find_object("dcindex.bin", 0, root_extent, root_size);
-    if(!de) return;
+    if(!de) {
+        if(dc_dir_read_failed && ++dc_index_misses < DC_INDEX_TRIES) dc_index_tried = 0;
+        return;
+    }
     extent = iso_733(de->extent);
     size = iso_733(de->size);
     if(size < 16 || size > 512 * 1024) return;
     sectors = (size + 2047) / 2048;
     dc_index_memory = aligned_alloc(32, sectors * 2048);
-    if(!dc_index_memory) return;
+    if(!dc_index_memory) {
+        if(++dc_index_misses < DC_INDEX_TRIES) dc_index_tried = 0;
+        return;
+    }
     dc_t0 = timer_us_gettime64();
     if(dc_read_sectors(dc_index_memory, extent, (int)sectors) != ERR_OK) {
         free(dc_index_memory);
         dc_index_memory = NULL;
+        if(++dc_index_misses < DC_INDEX_TRIES) dc_index_tried = 0;
         return;
     }
     dc_cdlog_add_read('x', extent, sectors, dc_t0);
@@ -921,6 +935,7 @@ static void dc_index_load(void) {
     }
     dc_index = (dc_index_entry_t *)(dc_index_memory + 16);
     dc_index_count = count;
+    dc_index_misses = 0;
     dbglog(DBG_NOTICE, "fs_iso9660: file index, %lu entries\n", (unsigned long)count);
 }
 
@@ -983,7 +998,7 @@ static void dc_path_remember(const char *fn, size_t len, int dir, uint32_t exten
 /* find_object_path() with a memory: of whole paths, and of every directory on the way, so a
    new file in a directory seen before costs only the search of that one directory, and a file
    below a directory that does not exist costs nothing.
-   1: found (extent and size filled in), 0: not on the disc */
+   1: found (extent and size filled in), 0: not on the disc, -1: could not be read */
 static int dc_find_path(const char *fn, int dir, uint32_t *extent, uint32_t *size) {
     const size_t whole = strlen(fn);
     const char *part = fn, *slash;
@@ -1014,7 +1029,7 @@ static int dc_find_path(const char *fn, int dir, uint32_t *extent, uint32_t *siz
             if(known < 0) {
                 de = find_object(part, 1, cur_extent, cur_size);
                 if(!de && dc_dir_read_failed)
-                    return 0;       /* could not be read: nothing learned */
+                    return -1;      /* could not be read: nothing learned */
                 known = de != NULL;
                 if(de) {
                     cur_extent = iso_733(de->extent);
@@ -1033,7 +1048,7 @@ static int dc_find_path(const char *fn, int dir, uint32_t *extent, uint32_t *siz
     if(*part) {
         de = find_object(part, dir, cur_extent, cur_size);
         if(!de && dc_dir_read_failed)
-            return 0;
+            return -1;
         if(de) {
             cur_extent = iso_733(de->extent);
             cur_size = iso_733(de->size);
@@ -1109,9 +1124,15 @@ static inline void iso_abort_stream(bool lock) {
     }
 }
 
-/* Open a file or directory */
+/* One open at a time looks the disc up: a second thread's (the sound's) could drop the index or
+   the directory sectors this one was searching, and a file that is there was then "not found". */
+static mutex_t dc_open_mutex = MUTEX_INITIALIZER;
+
+/* Open a file or directory. errno tells a file that is not on the disc (ENOENT) from one that could
+   not be looked up or read (anything else): the second is worth asking for again. */
 static void * iso_open(vfs_handler_t * vfs, const char *fn, int mode) {
     uint32_t extent = 0, size = 0;
+    int found;
     iso_fd_t *fd;
 
     (void)vfs;
@@ -1123,7 +1144,9 @@ static void * iso_open(vfs_handler_t * vfs, const char *fn, int mode) {
     }
 
     /* Do this only when we need to (this is still imperfect) */
+    mutex_lock(&dc_open_mutex);
     if(!percd_done && init_percd() < 0) {
+        mutex_unlock(&dc_open_mutex);
         errno = ENODEV;
         return 0;
     }
@@ -1131,8 +1154,10 @@ static void * iso_open(vfs_handler_t * vfs, const char *fn, int mode) {
     percd_done = 1;
 
     /* Find the file we want */
-    if(!dc_find_path(fn, (mode & O_DIR) ? 1 : 0, &extent, &size)) {
-        errno = ENOENT;
+    found = dc_find_path(fn, (mode & O_DIR) ? 1 : 0, &extent, &size);
+    mutex_unlock(&dc_open_mutex);
+    if(found <= 0) {
+        errno = found < 0 ? EIO : ENOENT;
         return 0;
     }
 

@@ -15,6 +15,7 @@ struct DcSharpTexture {
     int alpha;          // ARGB1555 (a cut-out page), else RGB565
     int scale;
     int smooth;         // always drawn smoothed (a model's skin: twice the texels on a small model)
+    int room;           // a room's picture or page: put up again later when it finds no video memory
 };
 extern DcSharpTexture dc_sharp_next;
 
@@ -34,6 +35,20 @@ void dc_sharp_cache_pages(void);        // after the room's objspr paks: every n
 // to ps1) or its cut-out page. 0: none - the game's own picture goes up as before.
 int dc_sharp_bg(int cam, uint16_t* ps1, int w, int h);
 int dc_sharp_page(int cam);
+
+// The game's own picture of a camera, when it is not in the cache where load_room_bg put it: it had no
+// room there, it could not be read, or the sharp one took its place and then could not be used. The
+// .pak's path, NULL when the cache has it.
+void dc_sharp_note_pak(const char* gamePath, int cam, int cached);
+const char* dc_sharp_pak_late(int cam);
+void dc_drive_brief(void);                  // platform.cpp: before that read, no long wait in it
+void dc_sharp_pak_read(int cam, int ok);    // that .pak was read (or not) at the cut
+int dc_sharp_pak_fits(const char* gamePath, int room);
+
+// A camera that has a sharp picture went up without it (a read that failed, no memory just then): 1 now
+// and then while that camera is still up, for GameLoop.cpp to show it once more.
+int dc_sharp_show_again_due(void);
+void dc_sharp_missed(void);         // MarniDX_PVR.cpp: the armed one found no video memory
 
 // MarniSystem.cpp, as a model's palette becomes a texture: arm its skin, the file named after the
 // model (`key`, MarniSystem.cpp's HdModelKeyFor) and the palette. 0: none.

@@ -989,7 +989,8 @@ void load_room_bg(void) // 0x00462b00
                 // SHARP PICTURES: the camera's .pvq in place of its .pak (dc_sharp.cpp)
                 fileSize = dc_sharp_cache_bg(g_bgPathTemplate, camCounter - 1, &g_bgCacheBuffer[totalSize],
                                              (int)sizeof(g_bgCacheBuffer) - totalSize);
-                if (fileSize == 0)
+                dc_sharp_note_pak(g_bgPathTemplate, camCounter - 1, fileSize != 0);
+                if (fileSize == 0 && dc_sharp_pak_fits(g_bgPathTemplate, (int)sizeof(g_bgCacheBuffer) - totalSize))
 #endif
                 if (!room_bg_webp_preload(g_bgPathTemplate, camCounter - 1)) {
                     fileSize = (int)LoadFile(g_bgPathTemplate, &g_bgCacheBuffer[totalSize], 2);
@@ -1001,6 +1002,9 @@ void load_room_bg(void) // 0x00462b00
                                    g_bgPathTemplate, camCounter - 1);
                         fileSize = 0;
                     }
+#ifdef RE1_DREAMCAST
+                    else dc_sharp_note_pak(g_bgPathTemplate, camCounter - 1, 1);
+#endif
                 }
                 totalSize += fileSize;
             } while (camCounter < (int)(unsigned int)g_RdtPointer->cameras_count);
@@ -1075,8 +1079,23 @@ void load_room_bg_image(void) // 0x004629c0
     } else
 #endif
     if (!cameo_bg_cached(g_roomCameraId, g_TimImageBuffer)) {
+#ifdef RE1_DREAMCAST
+        // not in the cache: read now. Black when it cannot be (the buffer holds this camera's
+        // cut-out page by now), and asked for again.
+        const char* late = pakData != g_bgPakLoadBuffer ? dc_sharp_pak_late(g_roomCameraId) : NULL;
+        if (late != NULL) {
+            dc_drive_brief();
+            pakData = (int)LoadFile(late, g_bgPakLoadBuffer, 2) > 0 ? g_bgPakLoadBuffer : NULL;
+            dc_sharp_pak_read(g_roomCameraId, pakData != NULL);
+            if (pakData == NULL) memset(g_TimImageBuffer__bitmap, 0, 320 * 240 * 2);
+        }
+        if (pakData != NULL) {
+#else
+        {
+#endif
         const int unpacked = unpack_pakfile_(pakData, g_TimImageBuffer);
         cameo_bg_keep(g_roomCameraId, g_TimImageBuffer, unpacked);
+        }
     }
     const DWORD tShow = plat_time_ms();
 #ifdef RE1_DREAMCAST

@@ -9,6 +9,11 @@
 #include "FileLoader.h"
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef RE1_DREAMCAST
+#include <errno.h>
+int dc_drive_again(uint64_t* since);    // platform/dreamcast/platform.cpp
+void dc_drive_ok(void);
+#endif
 // #define PAK_VERIFY   // checks the fast LZW reader against the original, byte for byte (22 of 22 the same, 10/16)
 
 // ============================================================================
@@ -56,10 +61,19 @@ size_t LoadFile(const char* path, void* buffer, unsigned char flags)
 
     int retryCount = 0;
     BOOL showError = FALSE;
+#ifdef RE1_DREAMCAST
+    uint64_t driveSince = 0;
+#endif
 
     do {
         // Try to open the file
+#ifdef RE1_DREAMCAST
+        errno = 0;
+#endif
         FILE* fp = fopen(filePath, "rb");
+#ifdef RE1_DREAMCAST
+        const bool onDisc = fp != NULL || errno != ENOENT;
+#endif
         if (fp != NULL) {
             // Get file size
             fseek(fp, 0, SEEK_END);
@@ -74,11 +88,17 @@ size_t LoadFile(const char* path, void* buffer, unsigned char flags)
                 // Port-only: remember what is in `buffer`, so a texture built
                 // straight from it can be named after the file (HdTextures.h).
                 HdTextures_NoteLoad(buffer, fileSize, path);
+#ifdef RE1_DREAMCAST
+                dc_drive_ok();
+#endif
                 return fileSize;
             }
 
             // Partial read: open it afresh and read it once more (a disc drive that lost its
             // place has closed the file under us), then treat it as a failure.
+#ifdef RE1_DREAMCAST
+            if (showError && dc_drive_again(&driveSince)) continue;     // (once it has had its time)
+#endif
             if (showError) return (size_t)-1;
             showError = TRUE;
             retryCount++;
@@ -86,6 +106,9 @@ size_t LoadFile(const char* path, void* buffer, unsigned char flags)
         }
 
         // File open failed
+#ifdef RE1_DREAMCAST
+        if (showError && onDisc && dc_drive_again(&driveSince)) continue;
+#endif
         if (showError) {
             // Original: sprintf + display error message
             char errorMsg[256];

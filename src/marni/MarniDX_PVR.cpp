@@ -1276,6 +1276,7 @@ static MarniHandle CreateSharp(MarniDX::Impl* p, int width, int height)
     if (vram == nullptr) {
         printf("[PVR] no video memory for a sharp %dx%d picture (%lu free): the game's own instead\n",
                t.texW, t.texH, (unsigned long)pvr_mem_available());
+        if (t.room) dc_sharp_missed();      // shown again when there may be some (dc_sharp.cpp)
         return MARNI_NULL_HANDLE;
     }
     { const unsigned long left = pvr_mem_available(); if (left < s_vmLow) s_vmLow = left; }
