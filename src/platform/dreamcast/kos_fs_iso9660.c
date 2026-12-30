@@ -573,6 +573,18 @@ static uint32_t root_extent = 0, root_size = 0;
 static iso_dirent_t root_dirent;
 
 
+/* Whether this volume descriptor (sector 16 or, with Joliet names, a later one) is the last disc's,
+   to the byte: the volume's name, size and root directory, and the second it was made. */
+static int dc_same_disc(const uint8_t *descriptor) {
+    static uint8_t last[2048];
+    static uint32_t last_base = 0;
+    const int same = last_base == session_base && memcmp(last, descriptor, sizeof(last)) == 0;
+
+    memcpy(last, descriptor, sizeof(last));
+    last_base = session_base;
+    return same;
+}
+
 /* Per-disc initialization; this is done every time it's discovered that
    a new CD has been inserted. */
 static int init_percd(void) {
@@ -581,9 +593,9 @@ static int init_percd(void) {
 
     dbglog(DBG_NOTICE, "fs_iso9660: disc change detected\n");
 
-    /* Start off with no cached blocks and no open files*/
+    /* Start off with no cached blocks and no open files. (What is known of the disc's files stays
+       until the disc is seen to be another one, below.) */
     dc_volume_end = 0;
-    dc_index_drop();
     iso_reset();
 
     /* Locate the root session */
@@ -628,9 +640,16 @@ static int init_percd(void) {
         }
     }
 
+    /* A drive that lost its place for a moment comes this way too, with the same disc in it: its
+       index and the look-ups are still true. They used to be thrown away and read again from a drive
+       at its worst, and one failed read left the session to search directories. */
+    if(!dc_same_disc(icache[blk]->data)) {
+        dc_index_drop();
+        dc_path_cache_clear();
+    }
+
     /* Locate the root directory */
     dc_volume_end = (session_base - 150) + iso_733(icache[blk]->data + 80);
-    dc_path_cache_clear();
     memcpy(&root_dirent, icache[blk]->data + 156, sizeof(iso_dirent_t));
     root_extent = iso_733(root_dirent.extent);
     root_size = iso_733(root_dirent.size);
@@ -879,9 +898,8 @@ static dc_index_entry_t *dc_index = NULL;
 static uint8_t *dc_index_memory = NULL;
 static uint32_t dc_index_count = 0;
 static int dc_index_tried = 0;
-/* Looks that failed on the drive or for want of memory. The index is read again after every
-   hiccup of the drive (init_percd), when the drive is at its worst: one failed read then must not
-   leave the rest of the session without it. */
+/* Looks that failed on the drive or for want of memory. One failed read must not leave the
+   rest of the session without the index: it is asked for again at the next opens. */
 #define DC_INDEX_TRIES 40
 static int dc_index_misses = 0;
 /* Test runs: when the index says "not on the disc", look anyway and report a disagreement. */
@@ -893,6 +911,7 @@ static void dc_index_drop(void) {
     dc_index = NULL;
     dc_index_count = 0;
     dc_index_tried = 0;
+    dc_index_misses = 0;
     free(dc_index_memory);
     dc_index_memory = NULL;
 }
