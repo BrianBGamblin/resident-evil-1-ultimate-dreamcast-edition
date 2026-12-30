@@ -2600,11 +2600,21 @@ static void effect_submit_sprite(Effect* eff, short screenX, short screenY,
 
     int tint = (int)g_TextureDesc.clutY;
 
+    // The Lesson Room's page 1 carries the type-0xE bursts twice, the second copy
+    // tan and 0x7b rows further down; its tinted bursts are drawn from there. The
+    // original picks them by page row: V >= 27 and V + height < 99, the burst
+    // sheet's own [27, 99). The V here is sheet-local, so that test also caught the
+    // second Yawn's dissolve smoke (type 9, page rows 64-175) and moved it past the
+    // end of its sheet - the yellow bars. Hence the sheet itself is the test now,
+    // and the copy, baked to an SRV of its own with the same local rows, needs no
+    // shift. (The original's `< 99` misses the third row, 75 + 24, so its bursts
+    // turned back to orange for their last three frames; the copy has that row.)
+    bool lessonBurst = false;
     if (texVHack && (g_stageId == STAGE_MANSION_RETURN_2F) && (g_roomId == ROOM_LESSON_ROOM)
         && ((tint == 2) || (tint == 1))
-        && (0x1a < g_TextureDesc.texV)
-        && ((unsigned short)(g_TextureDesc.texV + g_TextureDesc.height) < 99)) {
-        g_TextureDesc.texV = (unsigned char)(g_TextureDesc.texV + 0x7b);
+        && g_effectSpriteSheetSlot[eff->effectType] == LESSON_BURST_SHEET
+        && g_TexturePageSRV[LESSON_BURST_SRV] != MARNI_NULL_HANDLE) {
+        lessonBurst = true;
         tint = 0;
     }
 
@@ -2683,7 +2693,7 @@ static void effect_submit_sprite(Effect* eff, short screenX, short screenY,
     if (sheetSlot == 0xFF) {
         return;
     }
-    int texSlot = 3 + (int)sheetSlot;
+    int texSlot = lessonBurst ? LESSON_BURST_SRV : 3 + (int)sheetSlot;
 
     // ---- weapon-FX sheets serve their Effspr page palette; the tint record
     // does the enemy colouring ----

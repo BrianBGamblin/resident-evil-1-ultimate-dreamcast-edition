@@ -737,14 +737,11 @@ static void load_effect_sprites(void)
 const unsigned char kWeaponSheetPage[8] = { 0, 0, 0, 0, 1, 1, 1, 1 };
 const unsigned short kWeaponSheetPageV[8] = { 0, 64, 176, 240, 3, 27, 99, 123 };
 
-// Bake weapon sheet `slot` (its SRV lives at 3+slot) from the Effspr page file
-// `fileName` (an esp*.tim name, no extension). Returns 1 on success.
-static int BakeWeaponSheetFromPage(int slot, const char* pageName)
+// Bake rows [pageV, pageV + height) of the Effspr page file `pageName` (an
+// esp*.tim name, no extension) into SRV `srvSlot`. Returns 1 on success.
+static int BakePageRows(int srvSlot, const char* pageName,
+                        unsigned short pageV, unsigned short height)
 {
-    if (slot < 0 || slot >= 8) return 0;
-    unsigned char type = g_abEffSpriteIndexTable[slot];
-    if (type == 0xFF) return 0;
-
     char path[256];
     sprintf(path, GAME_DATA_ROOT "effspr\\%s.tim", pageName);
     unsigned char* tim = (unsigned char*)g_TimImageBuffer;
@@ -781,20 +778,6 @@ static int BakeWeaponSheetFromPage(int slot, const char* pageName)
     unsigned int pixW = (unsigned int)imgW * 2;                    // 8bpp halfword units
     if (pixW != 256 || imgH != 256) return 0;
 
-    unsigned short pageV = kWeaponSheetPageV[slot];
-    unsigned short height = 256 - pageV;                           // rest of the page
-    // Clip at the next sheet's top: the regions are packed to page boundaries,
-    // but esp files can carry room art right below - stop at the sheet's own
-    // height by using the NEXT sheet's pageV when it shares our page.
-    unsigned short nextV = 256;
-    for (int s = 0; s < 8; s++) {
-        if (s != slot && kWeaponSheetPage[s] == kWeaponSheetPage[slot]
-            && kWeaponSheetPageV[s] > pageV && kWeaponSheetPageV[s] < nextV) {
-            nextV = kWeaponSheetPageV[s];
-        }
-    }
-    if (nextV < height + pageV) height = (unsigned short)(nextV - pageV);
-
     static DWORD rgba[256 * 256];
     const unsigned char* pix = p;
     for (unsigned short y = 0; y < height; y++) {
@@ -811,7 +794,6 @@ static int BakeWeaponSheetFromPage(int slot, const char* pageName)
         }
     }
 
-    int srvSlot = 3 + slot;
     if (g_TexturePageSRV[srvSlot] != MARNI_NULL_HANDLE) {
         if (Marni_DX() != NULL) Marni_DX()->DestroyTexture(g_TexturePageSRV[srvSlot]);
         g_TexturePageSRV[srvSlot] = MARNI_NULL_HANDLE;
@@ -829,6 +811,30 @@ static int BakeWeaponSheetFromPage(int slot, const char* pageName)
     return 1;
 }
 
+// The rows weapon sheet `slot` has in its Effspr page: from its pageV to the next
+// sheet's top. The regions are packed to page boundaries, but esp files can carry
+// room art right below - so stop at the NEXT sheet's pageV when it shares our page.
+static unsigned short WeaponSheetHeight(int slot)
+{
+    unsigned short nextV = 256;
+    for (int s = 0; s < 8; s++) {
+        if (s != slot && kWeaponSheetPage[s] == kWeaponSheetPage[slot]
+            && kWeaponSheetPageV[s] > kWeaponSheetPageV[slot] && kWeaponSheetPageV[s] < nextV) {
+            nextV = kWeaponSheetPageV[s];
+        }
+    }
+    return (unsigned short)(nextV - kWeaponSheetPageV[slot]);
+}
+
+// Bake weapon sheet `slot` (its SRV lives at 3+slot) from the Effspr page file
+// `pageName`. Returns 1 on success.
+static int BakeWeaponSheetFromPage(int slot, const char* pageName)
+{
+    if (slot < 0 || slot >= 8) return 0;
+    if (g_abEffSpriteIndexTable[slot] == 0xFF) return 0;
+    return BakePageRows(3 + slot, pageName, kWeaponSheetPageV[slot], WeaponSheetHeight(slot));
+}
+
 // Re-bake the four page-1 weapon sheets (blood, ember, glass, 0xb) from the
 // ROOM's own page-1 Effspr file. The OG loads a per-room variant of that page
 // (esp001 base, esp201+ stage variants) and every weapon sprite on it picks up
@@ -842,6 +848,19 @@ void RebakeWeaponSheetsForRoom(void)
     const char* pageName = (const char*)(g_EffectSpriteNames + nameIdx);
     for (int slot = 4; slot < 8; slot++) {
         BakeWeaponSheetFromPage(slot, pageName);
+    }
+
+    // The Lesson Room draws its tinted bursts from the burst sheet's second copy,
+    // LESSON_BURST_ROWS further down the page (see effect_submit_sprite). A sheet
+    // SRV holds its own rows only, so the copy gets an SRV of its own, there alone.
+    if (g_TexturePageSRV[LESSON_BURST_SRV] != MARNI_NULL_HANDLE) {
+        if (Marni_DX() != NULL) Marni_DX()->DestroyTexture(g_TexturePageSRV[LESSON_BURST_SRV]);
+        g_TexturePageSRV[LESSON_BURST_SRV] = MARNI_NULL_HANDLE;
+    }
+    if (g_stageId == STAGE_MANSION_RETURN_2F && g_roomId == ROOM_LESSON_ROOM) {
+        BakePageRows(LESSON_BURST_SRV, pageName,
+                     (unsigned short)(kWeaponSheetPageV[LESSON_BURST_SHEET] + LESSON_BURST_ROWS),
+                     WeaponSheetHeight(LESSON_BURST_SHEET));
     }
 }
 

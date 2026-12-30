@@ -930,6 +930,12 @@ extern unsigned char g_effectSpriteSheetSlot[50];
 // carried separately or every one of them picks band 0. Zero for room sprites -
 // they share a page, so the offset is already baked into their UV records.
 extern unsigned char g_effectSpriteBandV[50];
+// The Lesson Room's second copy of the bursts (weapon sheet 5, type 0xE): how many
+// page rows below the first it is, and the texture page slot it is baked to, behind
+// the room sheets' palette rows at 152..167. See effect_submit_sprite.
+#define LESSON_BURST_SHEET 5
+#define LESSON_BURST_ROWS  0x7b
+#define LESSON_BURST_SRV   168
 // Room sprites only: the page V offset at which setup_effect_sprite_textures
 // placed the sprite's RDT-embedded TIM. load_effect_sprites uses it to blit the
 // per-room art back into the page at the same place the page-absolute UVs point.
