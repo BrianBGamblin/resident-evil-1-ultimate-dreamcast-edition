@@ -92,6 +92,10 @@ not exist without them.
   their pack is built on, made the artwork behind SHARP PICTURES: years of work on every
   background, mask, character and menu. None of it is in this repository; you download their
   pack from them. **[reshdp.com](https://www.reshdp.com)**
+- **DemonJuice** tested it on a real Dreamcast: built it from source, burned it, and played for
+  hours in ADVANCED mode with ATMOSPHERE on ULTRA, further than any test of ours had gone. Their
+  reports, photos and clips found four faults we had never seen, and each one is fixed because
+  of them.
 
 Please go to their pages, use their work, and thank them. The
 [full credits](docs/DREAMCAST_EDITION.md#credits) name everyone else this disc depends on.

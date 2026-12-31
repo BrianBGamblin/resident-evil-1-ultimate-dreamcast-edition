@@ -146,6 +146,13 @@ This disc exists because of a lot of people's work. Thank you to all of them.
   Their pack is not in this repository; you download it from them.
   [reshdp.com](https://www.reshdp.com)
 
+### Testing on a real Dreamcast
+
+- **DemonJuice** built the game from source, burned it, and played it for hours on a real
+  console, in ADVANCED mode with ATMOSPHERE on ULTRA, further than any test of ours had gone.
+  Their reports, photos and clips found four faults we had never seen, and each one is fixed
+  because of them. Thank you.
+
 ### The port and everything else
 
 - **Brian Gamblin (Gamblin Games) and Claude**, the Dreamcast port.
